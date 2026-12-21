@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     "django_filters",
     "drf_spectacular",
     "api",
+    "integrations",
 ]
 
 REST_FRAMEWORK = {

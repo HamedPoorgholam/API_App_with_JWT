@@ -275,3 +275,4 @@ Not executed:
 
 **Scope 1 - Project Foundation**: add ignore rules and dependency/config baseline, move settings to env vars, configure PostgreSQL/Docker/Ruff/health endpoint, and make the project runnable locally while preserving reusable JWT/auth components.
 
+
