@@ -1,0 +1,17 @@
+﻿[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["*/migrations/*", "__pycache__", "api"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["api", "todo_drf", "integrations"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "todo_drf.settings"
+python_files = ["tests.py", "test_*.py", "*_tests.py"]
+testpaths = ["api", "integrations"]
+addopts = "-q"
