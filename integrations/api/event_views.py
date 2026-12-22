@@ -1,0 +1,76 @@
+﻿from rest_framework import status
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+
+from integrations.api.authentication import PartnerAPIKeyAuthentication
+from integrations.api.event_serializers import (
+    DeliveryStatusSerializer,
+    EventIngestSerializer,
+    EventSerializer,
+)
+from integrations.api.permissions import IsPartnerAuthenticated
+from integrations.services.events import IdempotencyConflict, ingest_event
+
+
+class EventIngestView(APIView):
+    authentication_classes = [PartnerAPIKeyAuthentication]
+    permission_classes = [IsPartnerAuthenticated]
+
+    @extend_schema(
+        tags=["Events"],
+        summary="Ingest an event from an authenticated partner",
+        request=EventIngestSerializer,
+        responses={202: EventSerializer},
+        parameters=[
+            OpenApiParameter(
+                name="Idempotency-Key",
+                location=OpenApiParameter.HEADER,
+                required=True,
+                type=str,
+                description="Unique idempotency key scoped to the source partner.",
+            )
+        ],
+    )
+    def post(self, request):
+        idempotency_key = request.headers.get("Idempotency-Key")
+        if not idempotency_key or not idempotency_key.strip():
+            return Response(
+                {"detail": "Idempotency-Key header is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        idempotency_key = idempotency_key.strip()
+        if len(idempotency_key) > 255:
+            return Response(
+                {"detail": "Idempotency-Key must be at most 255 characters."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        serializer = EventIngestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        source_partner = request.auth  # Partner instance set by PartnerAPIKeyAuthentication
+        try:
+            result = ingest_event(
+                source_partner=source_partner,
+                event_type=serializer.validated_data["event_type"],
+                payload=serializer.validated_data["payload"],
+                idempotency_key=idempotency_key,
+            )
+        except IdempotencyConflict as exc:
+            return Response(
+                {
+                    "detail": str(exc),
+                    "event_id": str(exc.existing_event.id),
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        payload = EventSerializer(result.event).data
+        payload["deliveries_created"] = result.deliveries_created
+        payload["replayed"] = not result.created
+        return Response(
+            payload,
+            status=status.HTTP_202_ACCEPTED if result.created else status.HTTP_200_OK,
+        )

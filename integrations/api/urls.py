@@ -1,6 +1,7 @@
 ﻿from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
+from integrations.api.event_views import EventIngestView
 from integrations.api.views import PartnerSubscriptionViewSet, PartnerViewSet
 
 router = DefaultRouter()
@@ -13,6 +14,8 @@ partner_subscriptions_detail = PartnerSubscriptionViewSet.as_view(
 
 urlpatterns = [
     path("v1/", include(router.urls)),
+    path("v1/events", EventIngestView.as_view(), name="event-ingest"),
+    path("v1/events/", EventIngestView.as_view(), name="event-ingest-slash"),
     path(
         "v1/partners/<uuid:partner_pk>/subscriptions/",
         partner_subscriptions_list,
