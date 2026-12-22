@@ -1,4 +1,5 @@
 ﻿import ipaddress
+import socket
 from urllib.parse import urlparse
 
 from django.conf import settings
@@ -30,7 +31,7 @@ def validate_webhook_url(url: str) -> str:
         try:
             ip = ipaddress.ip_address(hostname)
         except ValueError:
-            # Hostname (not literal IP): basic checks only; DNS resolution checks happen at delivery time.
+            _validate_resolved_hostname(hostname)
             return url
         _reject_ip(ip)
 
@@ -45,6 +46,17 @@ def validate_webhook_url(url: str) -> str:
             raise UnsafeWebhookURL("Webhook URL IP address is not allowed.")
 
     return url
+
+
+def _validate_resolved_hostname(hostname: str) -> None:
+    """Reject hostnames that resolve to private/loopback/reserved addresses."""
+    try:
+        infos = socket.getaddrinfo(hostname, None, proto=socket.IPPROTO_TCP)
+    except (socket.gaierror, OSError) as exc:
+        raise UnsafeWebhookURL("Webhook hostname could not be resolved.") from exc
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        _reject_ip(ip)
 
 
 def _reject_ip(ip: ipaddress._BaseAddress) -> None:

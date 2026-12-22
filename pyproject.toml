@@ -15,3 +15,6 @@ DJANGO_SETTINGS_MODULE = "todo_drf.settings"
 python_files = ["tests.py", "test_*.py", "*_tests.py"]
 testpaths = ["api", "integrations"]
 addopts = "-q"
+markers = [
+    "integration: end-to-end or PostgreSQL-backed integration tests",
+]
