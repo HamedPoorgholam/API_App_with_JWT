@@ -201,3 +201,17 @@ WEBHOOK_SECRET_ENCRYPTION_KEY = os.getenv("WEBHOOK_SECRET_ENCRYPTION_KEY", "")
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", REDIS_URL)
 CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", REDIS_URL)
+CELERY_BEAT_SCHEDULE = {
+    "recover-stuck-deliveries": {
+        "task": "integrations.recover_stuck_deliveries",
+        "schedule": 60.0,
+    },
+}
+CELERY_TASK_DEFAULT_QUEUE = "integrations"
+CELERY_TASK_ACKS_LATE = True
+DELIVERY_LEASE_SECONDS = int(os.getenv("DELIVERY_LEASE_SECONDS", "300"))
+WEBHOOK_RETRY_BACKOFF_SECONDS = [5, 30, 120]
+WEBHOOK_MAX_ATTEMPTS = int(os.getenv("WEBHOOK_MAX_ATTEMPTS", "5"))
+WEBHOOK_MAX_RETRY_AFTER_SECONDS = int(os.getenv("WEBHOOK_MAX_RETRY_AFTER_SECONDS", "3600"))
+WEBHOOK_REQUIRE_HTTPS = os.getenv("WEBHOOK_REQUIRE_HTTPS", "0").lower() in {"1", "true", "yes", "on"}
+

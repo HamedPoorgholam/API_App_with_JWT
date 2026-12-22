@@ -1,17 +1,16 @@
-﻿from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
+﻿from django.conf import settings
+from django.db import transaction
+from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 
 from integrations.api.authentication import PartnerAPIKeyAuthentication
-from integrations.api.event_serializers import (
-    DeliveryStatusSerializer,
-    EventIngestSerializer,
-    EventSerializer,
-)
+from integrations.api.event_serializers import EventIngestSerializer, EventSerializer
 from integrations.api.permissions import IsPartnerAuthenticated
+from integrations.models import Delivery
 from integrations.services.events import IdempotencyConflict, ingest_event
+from integrations.tasks.deliveries import transaction_on_commit_dispatch
 
 
 class EventIngestView(APIView):
@@ -50,7 +49,7 @@ class EventIngestView(APIView):
         serializer = EventIngestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        source_partner = request.auth  # Partner instance set by PartnerAPIKeyAuthentication
+        source_partner = request.auth
         try:
             result = ingest_event(
                 source_partner=source_partner,
@@ -60,12 +59,17 @@ class EventIngestView(APIView):
             )
         except IdempotencyConflict as exc:
             return Response(
-                {
-                    "detail": str(exc),
-                    "event_id": str(exc.existing_event.id),
-                },
+                {"detail": str(exc), "event_id": str(exc.existing_event.id)},
                 status=status.HTTP_409_CONFLICT,
             )
+
+        # Schedule only newly created deliveries after the DB transaction commits.
+        if result.created and result.deliveries_created:
+            delivery_ids = list(Delivery.objects.filter(event=result.event).values_list("id", flat=True))
+            for delivery_id in delivery_ids:
+                transaction.on_commit(
+                    lambda did=str(delivery_id): transaction_on_commit_dispatch(did)
+                )
 
         payload = EventSerializer(result.event).data
         payload["deliveries_created"] = result.deliveries_created

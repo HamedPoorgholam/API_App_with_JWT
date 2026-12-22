@@ -40,5 +40,51 @@
       redis:
         condition: service_started
 
+  celery:
+    build: .
+    command: celery -A todo_drf worker -l info
+    volumes:
+      - .:/app
+    env_file:
+      - .env
+    environment:
+      DB_HOST: db
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  celery-beat:
+    build: .
+    command: celery -A todo_drf beat -l info
+    volumes:
+      - .:/app
+    env_file:
+      - .env
+    environment:
+      DB_HOST: db
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  mock-receiver:
+    image: python:3.12-slim
+    working_dir: /app
+    volumes:
+      - ./tools/mock_receiver.py:/app/mock_receiver.py:ro
+    command: python mock_receiver.py
+    ports:
+      - "9000:9000"
+
 volumes:
   postgres_data:
+
