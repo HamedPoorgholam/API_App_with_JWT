@@ -18,6 +18,7 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework_simplejwt.views import TokenObtainPairView
 
 from api import permisions
+from rest_framework.exceptions import AuthenticationFailed
 
 
 @api_view(["GET"])
@@ -41,11 +42,17 @@ class MyTokenObtainPairSerializer(TokenObtainPairSerializer):
 
         return token
 
+    def validate(self, attrs):
+        data = super().validate(attrs)
+        # Preserve admin-only intent for this project's JWT issuance.
+        if not (self.user and self.user.is_staff):
+            raise AuthenticationFailed("Admin privileges are required to obtain a token.")
+        return data
+
 
 class MyTokenObtainPairView(TokenObtainPairView):
     serializer_class = MyTokenObtainPairSerializer
-    authentication_classes = [TokenAuthentication, SessionAuthentication]
-    permission_classes = [IsAdminUser]
+    # Uses default authentication/permission behavior; admin check is enforced in serializer.
 
 
 # Using generic class-bassed views
