@@ -306,13 +306,19 @@ Log maintained for testing accuracy; all verification commands below were execut
   - Verification: `python -m pytest -q` 35 passed; `python -m ruff check .` All checks passed; `python manage.py check` OK; `python manage.py makemigrations --check --dry-run` No changes detected; `python manage.py migrate` OK.
   - Adjustment during verification: added `django-celery-beat` then reverted in favor of Celery's built-in `CELERY_BEAT_SCHEDULE` (avoids extra migrations/dependency); Docker beat service uses default scheduler.
 
-- **Scope 6 — Retry and Failure Management (completed, 2026-12-22)**
+- **Scope 6 — Retry and Failure Management (completed, 2026-12-22, commit `bf7bd20`)**
   - Changes: configurable retry policy in settings/`.env.example` (`WEBHOOK_RETRY_BACKOFF_SECONDS=[5,30,120]`, `WEBHOOK_MAX_ATTEMPTS=5`, `WEBHOOK_MAX_RETRY_AFTER_SECONDS=3600`, `DELIVERY_LEASE_SECONDS=300`, `DELIVERY_RECOVERY_BATCH_SIZE=100`), `Retry-After` handling (capped), no auto-retry for ordinary 4xx, `POST /api/v1/deliveries/<uuid:pk>/retry/` admin-only manual retry with row-locked state reset (`integrations/services/retries.py`, `integrations/api/retry_views.py`), secret redaction utility and structured logging of delivery attempts/failures (`integrations/utils/redaction.py`), periodic recovery now also re-dispatches due PENDING/RETRYING deliveries (self-healing after broker outage), broker enqueue failure caught and logged. Added `integrations/tests/test_retries.py`.
   - Verification (current): `python -m pytest -q` 43 passed; `python manage.py test` 5 passed (EXIT=0); `python -m ruff check .` All checks passed; `python manage.py check` OK; `python manage.py makemigrations --check --dry-run` No changes detected.
 
+- **Scope 7 — Querying and Monitoring APIs (completed, 2026-12-22)**
+  - Changes: selector layer (`integrations/selectors/events.py`, `deliveries.py`), `django-filter` FilterSets (`integrations/api/filters.py`), admin-only event list/detail and delivery list/detail endpoints, `GET /api/v1/deliveries/summary/` aggregated status counters (including `due_for_retry`, `avg_attempt_count`, `last_delivery_at`), pagination/ordering, nested deliveries/events in detail responses, `PartnerAPIKeyScheme` OpenAPI auth extension, swagger-safe subscription queryset, `docs/api-examples.md` updates, tests (`integrations/tests/test_monitoring_api.py`).
+  - Auth design: `POST /api/v1/events` (and `/api/v1/events/`) uses partner API-key auth; `GET /api/v1/events/` and all monitoring endpoints require admin JWT (`IsAdminUser`), preventing partner data leakage.
+  - Verification: `python -m pytest -q` 50 passed; `python manage.py test` 5 passed (EXIT=0); `python -m ruff check .` All checks passed; `python manage.py check` OK; `python manage.py makemigrations --check --dry-run` No changes detected; `python manage.py spectacular --file <temp>/schema.yml` generated successfully (schema paths include `/api/v1/deliveries/`, `/api/v1/deliveries/summary/`, `/api/v1/events/`, `/api/v1/events/{id}/`).
+  - Known schema warnings (deferred to Scope 9 cleanup): legacy `api/` views lack serializers (`--validate` reports 24 errors from those 3 legacy views); duplicate `/api/v1/events` and `/api/v1/events/` operationId collisions; both resolved when legacy Todo code is removed/normalized in Scope 9.
+
 ## 13. Next Scope
 
-**Scope 7 — Querying and Monitoring APIs**: event/delivery list and detail endpoints with django-filter filtering, pagination, ordering, and delivery status summaries.
+**Scope 8 — Testing and Quality Assurance**: expand unit/API/integration tests, verify against real PostgreSQL, cover auth/idempotency/delivery/retries/HMAC/SSRF/recovery/concurrency, and run full checks.
 
 
 

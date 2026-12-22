@@ -51,3 +51,27 @@ class DeliveryStatusSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
         read_only_fields = fields
+
+
+class EventDetailSerializer(EventSerializer):
+    deliveries = DeliveryStatusSerializer(many=True, read_only=True)
+
+    class Meta(EventSerializer.Meta):
+        fields = EventSerializer.Meta.fields + ["deliveries"]
+
+
+class DeliveryDetailSerializer(DeliveryStatusSerializer):
+    event = EventSerializer(read_only=True)
+    last_attempt_at = serializers.DateTimeField(read_only=True)
+    delivered_at = serializers.DateTimeField(read_only=True)
+
+    class Meta(DeliveryStatusSerializer.Meta):
+        fields = DeliveryStatusSerializer.Meta.fields + ["event", "last_attempt_at", "delivered_at"]
+
+
+class DeliverySummarySerializer(serializers.Serializer):
+    total = serializers.IntegerField()
+    by_status = serializers.DictField(child=serializers.IntegerField())
+    due_for_retry = serializers.IntegerField()
+    avg_attempt_count = serializers.FloatField()
+    last_delivery_at = serializers.DateTimeField(allow_null=True)

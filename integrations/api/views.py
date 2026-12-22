@@ -79,6 +79,8 @@ class PartnerSubscriptionViewSet(viewsets.ModelViewSet):
         return get_object_or_404(Partner, pk=self.kwargs["partner_pk"])
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return EventSubscription.objects.none()
         return EventSubscription.objects.filter(destination_partner_id=self.kwargs["partner_pk"]).select_related(
             "destination_partner"
         )

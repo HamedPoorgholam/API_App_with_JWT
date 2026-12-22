@@ -1,5 +1,4 @@
-﻿from django.conf import settings
-from django.db import transaction
+﻿from django.db import transaction
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -7,6 +6,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 
 from integrations.api.authentication import PartnerAPIKeyAuthentication
 from integrations.api.event_serializers import EventIngestSerializer, EventSerializer
+from integrations.api.monitoring_views import EventListView
 from integrations.api.permissions import IsPartnerAuthenticated
 from integrations.models import Delivery
 from integrations.services.events import IdempotencyConflict, ingest_event
@@ -78,3 +78,17 @@ class EventIngestView(APIView):
             payload,
             status=status.HTTP_202_ACCEPTED if result.created else status.HTTP_200_OK,
         )
+
+
+class EventsView(EventListView, EventIngestView):
+    """GET: admin event listing; POST: partner API-key event ingestion."""
+
+    def get_authenticators(self):
+        if getattr(self.request, "method", None) == "POST":
+            return [auth() for auth in EventIngestView.authentication_classes]
+        return super().get_authenticators()
+
+    def get_permissions(self):
+        if getattr(self.request, "method", None) == "POST":
+            return [perm() for perm in EventIngestView.permission_classes]
+        return super().get_permissions()

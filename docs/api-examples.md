@@ -103,3 +103,67 @@ Success (new event): `202 Accepted`
 
 Replay with same key + same payload: `200 OK` with `"replayed": true`.
 Replay with same key + different payload: `409 Conflict`.
+
+## Monitoring / Query APIs (Admin JWT required)
+
+All query endpoints require an admin JWT (`Authorization: Bearer <access_token>`). Responses are paginated (`?page=N`, 20 items per page).
+
+### List events
+
+Supports `event_type`, `source_partner` (slug), `created_after`, `created_before`, `ordering` (`created_at`, `-created_at`, `event_type`, `-event_type`).
+
+```bash
+curl -H "Authorization: Bearer <access_token>" \
+  "http://localhost:8000/api/v1/events/?event_type=order.created&source_partner=crm&ordering=-created_at"
+```
+
+### Event detail (includes deliveries)
+
+```bash
+curl -H "Authorization: Bearer <access_token>" \
+  http://localhost:8000/api/v1/events/<event_uuid>/
+```
+
+### List deliveries
+
+Supports `status` (`pending`, `processing`, `delivered`, `retrying`, `failed`), `destination_partner` (slug), `event_type`, `event` (UUID), `last_http_status`, `has_error` (`true`/`false`), `created_after`, `created_before`, `ordering`.
+
+```bash
+curl -H "Authorization: Bearer <access_token>" \
+  "http://localhost:8000/api/v1/deliveries/?status=failed&has_error=true"
+```
+
+### Delivery detail (includes nested event)
+
+```bash
+curl -H "Authorization: Bearer <access_token>" \
+  http://localhost:8000/api/v1/deliveries/<delivery_uuid>/
+```
+
+### Delivery status summary
+
+```bash
+curl -H "Authorization: Bearer <access_token>" \
+  http://localhost:8000/api/v1/deliveries/summary/
+```
+
+Response:
+
+```json
+{
+  "total": 12,
+  "by_status": {"pending": 0, "processing": 0, "delivered": 9, "retrying": 1, "failed": 2},
+  "due_for_retry": 1,
+  "avg_attempt_count": 1.25,
+  "last_delivery_at": "2026-12-22T12:00:00Z"
+}
+```
+
+### Manual retry of a failed delivery
+
+```bash
+curl -X POST -H "Authorization: Bearer <access_token>" \
+  http://localhost:8000/api/v1/deliveries/<delivery_uuid>/retry/
+```
+
+Returns `202 Accepted` with delivery status, `409 Conflict` if the delivery is not failed, `404 Not Found` if unknown.
