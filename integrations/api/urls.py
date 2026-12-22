@@ -3,6 +3,7 @@ from rest_framework.routers import DefaultRouter
 
 from integrations.api.event_views import EventIngestView
 from integrations.api.mock_receiver import mock_webhook_receiver
+from integrations.api.retry_views import DeliveryManualRetryView
 from integrations.api.views import PartnerSubscriptionViewSet, PartnerViewSet
 
 router = DefaultRouter()
@@ -18,6 +19,7 @@ urlpatterns = [
     path("v1/events", EventIngestView.as_view(), name="event-ingest"),
     path("v1/events/", EventIngestView.as_view(), name="event-ingest-slash"),
     path("v1/mock-receiver/", mock_webhook_receiver, name="mock-webhook-receiver"),
+    path("v1/deliveries/<uuid:pk>/retry/", DeliveryManualRetryView.as_view(), name="delivery-manual-retry"),
     path(
         "v1/partners/<uuid:partner_pk>/subscriptions/",
         partner_subscriptions_list,

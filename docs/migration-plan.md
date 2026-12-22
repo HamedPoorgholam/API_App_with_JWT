@@ -275,6 +275,45 @@ Not executed:
 
 **Scope 1 - Project Foundation**: add ignore rules and dependency/config baseline, move settings to env vars, configure PostgreSQL/Docker/Ruff/health endpoint, and make the project runnable locally while preserving reusable JWT/auth components.
 
+## 12. Scope Progress Log (Changes & Verification)
+
+Branch: `feature/enterprise-integration-api` (no commits to `main`/`master`; one focused commit + push per scope).
+Log maintained for testing accuracy; all verification commands below were executed locally on Windows/Python 3.15.2 unless noted.
+
+- **Scope 0 — Repository Audit and Migration Plan (completed, 2026-12-21, commit `6434171`)**
+  - Changes: created `docs/migration-plan.md` with as-is audit, reusable components, risks, target architecture, scope-by-scope strategy.
+  - Verification (inspection only; dependencies not installed yet): `git status`, `git branch --show-current`, `git remote -v`, `git log --oneline -5`, `python --version`, `python -m pip show ...`, `python -m django --version`, `git ls-files` check for tracked `db.sqlite3`/`__pycache__`, manual source inspection.
+
+- **Scope 1 — Project Foundation (completed, 2026-12-21, commit `966cf54`)**
+  - Changes: `.gitignore`, stopped tracking `db.sqlite3` and `__pycache__/*.pyc`, `requirements.txt` + `pyproject.toml` (Ruff/pytest config, `api/` temporarily excluded until refactor), `.env.example`, env-based `todo_drf/settings.py` (`python-dotenv`, Postgres-ready with SQLite fallback, DRF schema/filter/pagination defaults, SimpleJWT preserved), `Dockerfile` (Python 3.12), `docker-compose.yml` (db/redis/web), `/health/` endpoint, `/api/schema/`, `/api/docs/`.
+  - Verification: `python -m pip install -r requirements.txt` OK; `python manage.py check` OK (0 issues); `python manage.py makemigrations --check --dry-run` No changes detected; `python manage.py migrate` OK; `python -m pytest -q` 1 passed; `python manage.py test` 1 passed; `python -m ruff check .` All checks passed.
+  - Blocker noted: Docker daemon unavailable (`com.docker.service` stopped); compose not run locally.
+
+- **Scope 2 — Database Models and Migrations (completed, 2026-12-22, commit `6f8020b`)**
+  - Changes: new `integrations` app with `Partner`, `Event`, `EventSubscription`, `Delivery` (UUID PKs, JSON payload, hashed API key, encrypted webhook secret, indexes/constraints, unique `(source_partner, idempotency_key)`), `0001_initial` migration, admin registrations, model tests.
+  - Verification: `python manage.py makemigrations integrations` created `0001_initial`; `python manage.py check` OK; `python manage.py migrate` OK; `python -m pytest -q` 5 passed; `python -m ruff check integrations` passed; real PostgreSQL 16 temporary cluster (port 55433): `migrate` + `python -m pytest -q` passed.
+
+- **Scope 3 — Authentication and Partner Management (completed, 2026-12-22, commit `21499fd`)**
+  - Changes: `PartnerAPIKeyAuthentication` (`X-API-Key`, prefix lookup + SHA-256 hash + constant-time compare), `IsPartnerAuthenticated`, admin-protected Partner CRUD/activate/deactivate/rotate and subscription APIs, credential generation/rotation services, Fernet-derived webhook-secret encryption, SSRF webhook URL validation, preserved SimpleJWT token endpoints (admin-only issuance enforced in `api.views.MyTokenObtainPairSerializer.validate`), tests.
+  - Verification: `python -m pytest -q` 18 passed; `python manage.py test` 5 passed; `python manage.py check` OK; `python manage.py makemigrations --check --dry-run` No changes detected; `python -m ruff check .` All checks passed.
+
+- **Scope 4 — Event Ingestion (completed, 2026-12-22, commit `6d9cdc9`)**
+  - Changes: `POST /api/v1/events` with partner API-key auth, `Idempotency-Key` header (required, <=255), canonical JSON SHA-256 payload hash, transactional `Event` + `Delivery` creation for active subscriptions, 202 new / 200 identical replay / 409 same key+different payload, `docs/api-examples.md`, API tests.
+  - Verification: `python -m pytest -q` 26 passed; `python manage.py test` 5 passed (Django discovery scope differs from pytest); `python manage.py check` OK; `python -m ruff check .` All checks passed.
+
+- **Scope 5 — Webhook Dispatcher and Celery Worker (completed, 2026-12-22, commit `95b0007`)**
+  - Changes: `todo_drf/celery.py` + `__init__.py` export, Redis broker/backend, beat schedule for `integrations.recover_stuck_deliveries` (every 60s), worker-safe claim (`select_for_update(skip_locked=True)` + `locked_at` lease / `attempt_count` / `last_attempt_at`), HMAC-SHA256 signatures over `<timestamp>.<body>` (`X-Integration-Timestamp`, `X-Integration-Signature`, event/delivery ID headers), `transaction.on_commit` dispatch after ingestion, SSRF validation on outbound delivery (no redirects), local dev-only mock receiver + standalone `tools/mock_receiver.py` Docker service, tests for claim/signing/HTTP results/recovery/backoff/SSRF.
+  - Verification: `python -m pytest -q` 35 passed; `python -m ruff check .` All checks passed; `python manage.py check` OK; `python manage.py makemigrations --check --dry-run` No changes detected; `python manage.py migrate` OK.
+  - Adjustment during verification: added `django-celery-beat` then reverted in favor of Celery's built-in `CELERY_BEAT_SCHEDULE` (avoids extra migrations/dependency); Docker beat service uses default scheduler.
+
+- **Scope 6 — Retry and Failure Management (completed, 2026-12-22)**
+  - Changes: configurable retry policy in settings/`.env.example` (`WEBHOOK_RETRY_BACKOFF_SECONDS=[5,30,120]`, `WEBHOOK_MAX_ATTEMPTS=5`, `WEBHOOK_MAX_RETRY_AFTER_SECONDS=3600`, `DELIVERY_LEASE_SECONDS=300`, `DELIVERY_RECOVERY_BATCH_SIZE=100`), `Retry-After` handling (capped), no auto-retry for ordinary 4xx, `POST /api/v1/deliveries/<uuid:pk>/retry/` admin-only manual retry with row-locked state reset (`integrations/services/retries.py`, `integrations/api/retry_views.py`), secret redaction utility and structured logging of delivery attempts/failures (`integrations/utils/redaction.py`), periodic recovery now also re-dispatches due PENDING/RETRYING deliveries (self-healing after broker outage), broker enqueue failure caught and logged. Added `integrations/tests/test_retries.py`.
+  - Verification (current): `python -m pytest -q` 43 passed; `python manage.py test` 5 passed (EXIT=0); `python -m ruff check .` All checks passed; `python manage.py check` OK; `python manage.py makemigrations --check --dry-run` No changes detected.
+
+## 13. Next Scope
+
+**Scope 7 — Querying and Monitoring APIs**: event/delivery list and detail endpoints with django-filter filtering, pagination, ordering, and delivery status summaries.
+
 
 
 
